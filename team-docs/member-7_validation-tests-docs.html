@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 7 — Validation + Tests + Scenarios (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1100px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 7 — Validation + Tests + Scenarios + Documentation</h1>
+    <p class="muted">
+      أنت المسؤول عن “حماية” المشروع من مدخلات غلط، والتأكد بالاختبارات إن كل حاجة صح،
+      وتجهيز سيناريوهات جاهزة للدكتور/المعيد.
+    </p>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/util/InputValidator.java</span></li>
+        <li><span class="file">src/test/java/util/InputValidatorTest.java</span></li>
+        <li><span class="file">src/test/java/scheduler/*.java</span> (اختبارات الخوارزميات)</li>
+        <li><span class="file">test-cases/scenario-A.txt</span> ... <span class="file">scenario-E.txt</span></li>
+        <li><span class="file">README.md</span> (التوثيق — غالبًا شاركتي فيه أو راجعتيه)</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>ليه Input Validation مهم؟</h2>
+      <p>
+        لأن لو المستخدم دخل:
+        burst = 0 أو arrival = -1 أو quantum = 0 أو IDs مكررة…
+        الخوارزميات هتطلع نتائج غلط أو تعمل crash.
+        فـ InputValidator هدفه يوقف الغلط بدري برسالة واضحة.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>InputValidator.java — شرح “سطر/فكرة بفكرة”</h2>
+      <h2>1) ProcessDraft</h2>
+      <p>
+        ليه موجود؟ لأن الـ GUI بتتعامل مع TextFields/Strings.
+        فـ ProcessDraft يمسك (id/arrival/burst) كنصوص لحد ما نتأكد إنها صالحة ونحوّلها لأرقام.
+      </p>
+
+      <h2>2) ValidationResult</h2>
+      <p>
+        ليه موجود؟ علشان نرجّع 3 حاجات مع بعض:
+        valid? + قائمة الأخطاء + (quantum + processes) جاهزين لو valid.
+      </p>
+
+      <h2>3) validateForSimulation(drafts, quantumText)</h2>
+      <ul>
+        <li>يتأكد فيه process واحدة على الأقل.</li>
+        <li>يقرأ quantum كرقم صحيح &gt; 0.</li>
+        <li>يلف على كل row:
+          <ul>
+            <li>id مش فاضي ومش مكرر</li>
+            <li>arrival رقم صحيح &ge; 0</li>
+            <li>burst رقم صحيح &gt; 0</li>
+          </ul>
+        </li>
+        <li>لو كل شيء صحيح: يحولها إلى <span class="file">model.Process</span> ويعيدها.</li>
+      </ul>
+      <div class="note">
+        فكرة تعليمية: بدل ما نوقف عند أول خطأ، بنجمع كل الأخطاء في قائمة.
+        ده UX أحسن: المستخدم يصلح كل المشاكل مرة واحدة.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>الاختبارات (Tests) — ليه ومكانها</h2>
+      <p>
+        Tests هدفها تثبت correctness:
+        نفس المدخلات لازم تطلع نفس المتوسطات والـ metrics.
+      </p>
+      <ul>
+        <li><span class="file">RoundRobinSchedulerTest.java</span>: سيناريوهات متعددة + assert على averages و per-process metrics.</li>
+        <li><span class="file">SJFSchedulerTest.java</span>: نفس الفكرة لـ SJF.</li>
+        <li><span class="file">SRTFSchedulerTest.java</span>: يختبر preemption بشكل واضح.</li>
+        <li><span class="file">InputValidatorTest.java</span>: يختبر تجميع الأخطاء (burst invalid + id empty + duplicate id).</li>
+      </ul>
+      <p class="muted">تشغيلها:</p>
+      <pre>mvn clean test</pre>
+    </div>
+
+    <div class="card">
+      <h2>test-cases (سيناريوهات جاهزة)</h2>
+      <p>
+        ملفات <span class="file">test-cases/scenario-*.txt</span> هي “ورقة مواصفات” للأرقام المتوقعة.
+        يعني حتى لو مشغلتيش GUI، تقدري تقولي للدكتور:
+        “Scenario A المفروض RR average WT = 7.75 و SJF average WT = 5.00 ...”.
+      </p>
+      <ul>
+        <li><b>Scenario A</b>: workload مختلط</li>
+        <li><b>Scenario B</b>: شغلانات قصيرة كتير</li>
+        <li><b>Scenario C</b>: fairness case</li>
+        <li><b>Scenario D</b>: حساسية الشغلانة الطويلة</li>
+        <li><b>Scenario E</b>: validation case (مدخلات غلط)</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>لو الدكتور سأل: “إيه اللي يثبت إن شغلك صح؟”</h2>
+      <ul>
+        <li>InputValidator يمنع الغلط برسائل مفهومة.</li>
+        <li>JUnit Tests تثبت correctness بالأرقام.</li>
+        <li>test-cases files توثّق expected outputs.</li>
+      </ul>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 7.</p>
+  </div>
+</body>
+</html>
+

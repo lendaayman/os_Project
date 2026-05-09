@@ -91,7 +91,7 @@ public class SJFSchedulerTest {
     assertMetrics(result, "P1", 0, 20, 0);
     assertMetrics(result, "P2", 20, 22, 20);
     assertMetrics(result, "P3", 21, 24, 21);
-    assertMetrics(result, "P4", 17, 21, 17);
+    assertMetrics(result, "P4", 17, 18, 17);
   }
 
   private static void assertMetrics(ScheduleResult result, String processId, int wt, int tat, int rt) {

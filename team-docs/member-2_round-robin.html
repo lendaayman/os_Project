@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 2 — Round Robin (RR) (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1080px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 2 — Round Robin (RR)</h1>
+    <p class="muted">الهدف: شرح شغلك في RR كأنك بتشرحه لطالب مبتدئ جدًا، مع تفسير “ليه عملناه” و”بيعمل إيه”.</p>
+
+    <div class="card">
+      <h2>دورك في المشروع</h2>
+      <ul>
+        <li><b>تنفيذ خوارزمية Round Robin</b> جوه ملف <span class="file">scheduler/RoundRobinScheduler.java</span>.</li>
+        <li><b>تسجيل Ready Queue Snapshots</b> كل tick علشان GUI تعرض “الطابور” عبر الزمن.</li>
+        <li><b>إخراج نتيجة موحدة</b> (Gantt + start/completion times) علشان MetricsCalculator يحسب WT/TAT/RT.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/scheduler/RoundRobinScheduler.java</span> (الكود الأساسي للخوارزمية)</li>
+        <li><span class="file">src/main/java/model/ScheduleResult.java</span> (ReadyQueueSnapshot + GanttBlock اللي بتستخدمهم)</li>
+        <li><span class="file">src/test/java/scheduler/RoundRobinSchedulerTest.java</span> (الاختبارات اللي تتأكد إن النتائج صح)</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>قبل ما نفهم الكود: RR يعني إيه؟</h2>
+      <p>
+        Round Robin = “كل Process تاخد دور” على المعالج لمدة اسمها <b>Time Quantum</b>.
+        لو خلصت قبل quantum خلاص تخرج. لو مخلصتش، ترجع <b>آخر الطابور</b> وتستنى دورها تاني.
+      </p>
+      <ul>
+        <li><b>ميزة</b>: عدالة أعلى + استجابة أفضل للعمليات الجديدة.</li>
+        <li><b>عيب</b>: ممكن يزوّد متوسط الانتظار في بعض workloads مقارنةً بـ SJF.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>شرح ملف RoundRobinScheduler.java “فكرة بفكرة” (تقريبًا سطر‑بسطر)</h2>
+      <p class="muted">
+        الملف يتعامل مع الزمن كـ ticks (0,1,2...)، وينفّذ 1 وحدة زمن في كل مرة، ويسجل snapshot للـ queue.
+      </p>
+
+      <h2>1) التحقق من صحة المدخلات (الـ guard clauses)</h2>
+      <pre>// لو quantum <= 0: ده غلط -> نرمي exception
+// لو processes = null أو فاضية: مفيش شغل نعمله -> exception</pre>
+      <p>ليه؟ علشان ماينفعش نعمل simulation بمدخلات غير منطقية.</p>
+
+      <h2>2) ترتيب العمليات حسب Arrival ثم ID (tie-breaking)</h2>
+      <pre>sortedByArrivalThenId.sort(
+  comparing arrivalTime
+    thenComparing processId
+)</pre>
+      <p>ليه؟ لو اتنين وصلوا في نفس اللحظة، لازم نحدد مين يدخل الطابور الأول — علشان النتيجة ثابتة وقابلة للاختبار.</p>
+
+      <h2>3) remaining time + started maps</h2>
+      <ul>
+        <li><b>remaining</b>: لكل PID كام وحدة زمن لسه فاضلة من burst.</li>
+        <li><b>started</b>: هل العملية بدأت قبل كده؟ علشان نحدد أول start time (RT).</li>
+      </ul>
+
+      <h2>4) متغيرات حالة RR</h2>
+      <ul>
+        <li><b>readyQueue (Deque)</b>: الطابور اللي بنسحب منه “اللي عليه الدور” ونضيف في آخره.</li>
+        <li><b>arrivalIdx</b>: مؤشر على sorted list علشان نضيف اللي وصل وقتها.</li>
+        <li><b>currentTime</b>: الساعة الحالية في simulation.</li>
+        <li><b>blocks</b>: تجميع مقاطع الـ Gantt.</li>
+      </ul>
+
+      <h2>5) التعامل مع Idle</h2>
+      <p>
+        لو الطابور فاضي ومفيش عملية جاهزة، بنقفز لأقرب arrival ونضيف بلوك “Idle” في Gantt.
+      </p>
+      <div class="note">
+        مهم: في فترة الـ Idle، الكود كمان بيسجل snapshots للـ ready queue كقائمة فاضية.
+        ده علشان جدول Ready Queue في GUI يبقى صادق مع الزمن.
+      </div>
+
+      <h2>6) لحظة تشغيل عملية (running)</h2>
+      <p>
+        بنسحب أول عنصر من الـ queue، ونشغله لمدة:
+        <b>min(quantum, remaining burst)</b>
+        لكن التنفيذ هنا tick-by-tick علشان نقدر نسجل snapshots كل tick.
+      </p>
+      <pre>while (quantumRemaining > 0 && runningRemaining > 0) {
+  snapshot(queue without running)   // كل tick
+  append block(pid, t, t+1)         // Gantt
+  runningRemaining--
+  quantumRemaining--
+  currentTime++
+  enqueue arrivals at boundary
+}</pre>
+
+      <h2>7) بعد انتهاء slice</h2>
+      <ul>
+        <li>لو remaining = 0: نسجل completion time ونزود completed.</li>
+        <li>لو remaining > 0: quantum خلص → نرجّع العملية آخر الطابور.</li>
+      </ul>
+
+      <h2>8) في النهاية</h2>
+      <ul>
+        <li>نضيف كل الـ blocks إلى ScheduleResult.</li>
+        <li>نستدعي <span class="file">MetricsCalculator.populateMetrics</span> لحساب WT/TAT/RT.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>إزاي GUI بتستفيد من شغلك؟</h2>
+      <ul>
+        <li>الـ Gantt: GUI ترسم <b>ganttBlocks</b> بتاعت RR في <span class="file">gui/GanttChartPanel.java</span>.</li>
+        <li>Ready Queue Table: GUI تعرض <b>readyQueueSnapshots</b> في <span class="file">gui/MainController.java</span>.</li>
+        <li>Results Table: GUI تعرض <b>processMetrics</b> في <span class="file">gui/ResultsTable.java</span>.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>إزاي تثبت إن RR صح؟ (Tests)</h2>
+      <p>
+        الاختبارات في <span class="file">src/test/java/scheduler/RoundRobinSchedulerTest.java</span>
+        بتقارن المتوسطات والقيم لكل process في سيناريوهات مختلفة.
+      </p>
+      <ul>
+        <li>Scenario A: mixed workload</li>
+        <li>Scenario B: short-job heavy</li>
+        <li>Scenario C: fairness case</li>
+        <li>Scenario D: long job sensitivity</li>
+      </ul>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 2.</p>
+  </div>
+</body>
+</html>
+

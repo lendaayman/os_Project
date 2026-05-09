@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 4 — SRTF (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1080px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 4 — SRTF (Shortest Remaining Time First)</h1>
+    <p class="muted">شرح شغلك في SRTF (النسخة الـ preemptive من SJF) بشكل مبسّط جدًا.</p>
+
+    <div class="card">
+      <h2>دورك في المشروع</h2>
+      <ul>
+        <li><b>تنفيذ SRTF</b> في <span class="file">src/main/java/scheduler/SRTFScheduler.java</span>.</li>
+        <li>إدارة <b>remaining time</b> لكل Process.</li>
+        <li>تنفيذ tick-by-tick (كل وحدة زمن) علشان يحصل preemption بشكل طبيعي.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/scheduler/SRTFScheduler.java</span></li>
+        <li><span class="file">src/test/java/scheduler/SRTFSchedulerTest.java</span></li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>SRTF يعني إيه؟ (بالبلدي)</h2>
+      <p>
+        كل لحظة المعالج يسأل: “مين أقصر وقت فاضل له يخلص؟” ويشغله.
+        لو عملية جديدة وصلت وباقي وقتها أقل من اللي شغال، يحصل <b>preemption</b>:
+        نوقف الحالية ونشغّل الجديدة.
+      </p>
+      <div class="note">
+        SRTF عادةً يقلّل Average Waiting/Response لأن القصير يخلص بسرعة،
+        لكن ممكن يسبب تأخير للعمليات الطويلة في أحمال معينة.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>شرح SRTFScheduler.java (فكرة بفكرة)</h2>
+
+      <h2>1) تجهيز list مرتبة حسب الوصول</h2>
+      <p>
+        نرتّب حسب arrival ثم ID علشان نعرف مين وصل مع الوقت، ونحافظ على سلوك ثابت عند التعادل.
+      </p>
+
+      <h2>2) remaining + started maps</h2>
+      <ul>
+        <li><b>remaining</b>: يبدأ = burstTime لكل PID، وينقص كل tick.</li>
+        <li><b>started</b>: أول مرة PID اشتغل علشان نسجل firstStartTime (RT).</li>
+      </ul>
+
+      <h2>3) PriorityQueue (available) على أساس remaining</h2>
+      <p>
+        هنا الفرق عن SJF: بدل ما نقارن بالـ burstTime، بنقارن بـ <b>remaining</b> اللحظي.
+        tie-breaking: arrival ثم ID.
+      </p>
+      <pre>PriorityQueue compare:
+1) remaining(pid)
+2) arrivalTime
+3) processId</pre>
+
+      <h2>4) الحلقة الأساسية tick-by-tick</h2>
+      <pre>while (completed &lt; n) {
+  add arrived processes to available
+  if available empty:
+    jump to next arrival + idle block
+  else:
+    running = available.poll()     // أقل remaining
+    set firstStartTime if first time
+    append Gantt block [t, t+1)
+    remaining-- ; t++
+    if remaining == 0:
+      set completionTime ; completed++
+    else:
+      put back into available      // علشان في tick الجاي ممكن يتقاطع
+}</pre>
+
+      <p>
+        لاحظ النقطة الأخيرة: “إرجاع العملية للـ PQ” بعد كل tick هو اللي يخلي preemption يحصل تلقائيًا،
+        لأن العملية الجديدة ممكن تدخل وتطلع قبلها لو remaining أقل.
+      </p>
+
+      <h2>5) في النهاية</h2>
+      <ul>
+        <li>نضيف blocks للـ ScheduleResult.</li>
+        <li>نستدعي <span class="file">MetricsCalculator</span> لحساب WT/TAT/RT.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>اختبار شغلك (Tests)</h2>
+      <p>
+        <span class="file">src/test/java/scheduler/SRTFSchedulerTest.java</span>
+        بيختبر حالة preemption واضحة، ويتأكد إن المتوسطات والـ metrics متطابقة مع المتوقع.
+      </p>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 4.</p>
+  </div>
+</body>
+</html>
+

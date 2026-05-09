@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 public final class RoundRobinScheduler implements Scheduler {
   @Override
@@ -96,13 +95,15 @@ public final class RoundRobinScheduler implements Scheduler {
 
       int quantumRemaining = timeQuantum;
       while (quantumRemaining > 0 && runningRemaining > 0) {
-        // Snapshot at this tick: queue contents exclude the running process
+        // Snapshot at start of this time unit: [CPU process] + [ready queue in order].
+        // This matches the usual mental model: who runs now, then who waits in the RR queue.
+        List<String> snapshotIds = new ArrayList<>(1 + readyQueue.size());
+        snapshotIds.add(running.getProcessId());
+        for (Process p : readyQueue) {
+          snapshotIds.add(p.getProcessId());
+        }
         result.addReadyQueueSnapshot(
-            new ScheduleResult.ReadyQueueSnapshot(
-                currentTime,
-                readyQueue.stream().map(Process::getProcessId).collect(Collectors.toList())
-            )
-        );
+            new ScheduleResult.ReadyQueueSnapshot(currentTime, snapshotIds));
 
         int start = currentTime;
         int end = currentTime + 1;

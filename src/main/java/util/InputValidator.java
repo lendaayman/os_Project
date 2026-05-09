@@ -101,17 +101,20 @@ public final class InputValidator {
           errors.add("Row " + row + ": Process ID is required and cannot be empty.");
           continue;
         }
+
+        // Track duplicates even if other fields are invalid, so the user sees all ID issues at once.
+        if (seenIds.contains(id)) {
+          errors.add("Duplicate Process ID: '" + id + "'. IDs must be unique.");
+          continue;
+        }
+        seenIds.add(id);
+
         if (arrivalText == null) {
           errors.add("Row " + row + " (" + id + "): Arrival Time is required.");
           continue;
         }
         if (burstText == null) {
           errors.add("Row " + row + " (" + id + "): Burst Time is required.");
-          continue;
-        }
-
-        if (seenIds.contains(id)) {
-          errors.add("Duplicate Process ID: '" + id + "'. IDs must be unique.");
           continue;
         }
 
@@ -137,7 +140,6 @@ public final class InputValidator {
         }
 
         if (arrival != null && burst != null && arrival >= 0 && burst > 0) {
-          seenIds.add(id);
           processes.add(new Process(id, arrival, burst));
         }
       }

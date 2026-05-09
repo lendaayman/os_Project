@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 5 — Models + Metrics (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1080px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 5 — Models + Metrics</h1>
+    <p class="muted">أنت مسؤول عن “لغة التواصل” بين الخوارزميات والـ GUI (Models) + حساب المؤشرات (Metrics).</p>
+
+    <div class="card">
+      <h2>دورك في المشروع</h2>
+      <ul>
+        <li><b>تصميم Model بسيط</b> يمثل العملية: <span class="file">model/Process.java</span>.</li>
+        <li><b>تصميم Result موحّد</b> ترجع به كل خوارزمية نتائجها: <span class="file">model/ScheduleResult.java</span>.</li>
+        <li><b>حساب WT/TAT/RT</b> بطريقة واحدة صحيحة لكل الخوارزميات: <span class="file">metrics/MetricsCalculator.java</span>.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/model/Process.java</span></li>
+        <li><span class="file">src/main/java/model/ScheduleResult.java</span></li>
+        <li><span class="file">src/main/java/metrics/MetricsCalculator.java</span></li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>الفكرة الأساسية اللي أنت بتخدمها</h2>
+      <p>
+        الخوارزمية (RR/SJF/SRTF) دورها الأساسي “تحدد مين اشتغل إمتى” وتسجل:
+        <b>أول وقت بدأت فيه العملية</b> و <b>وقت انتهت</b> + Gantt blocks.
+        بعد كده أنت تحول المعلومات دي إلى:
+        WT/TAT/RT لكل Process + المتوسطات.
+      </p>
+      <div class="note">
+        الفصل بين “Scheduling” و “Metrics” مهم جدًا:
+        لو حسبنا الميتريكس جوه كل خوارزمية، ممكن يحصل اختلاف/أخطاء.
+        لكن لما نجمع الحساب في MetricsCalculator يبقى كله موحّد.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Process.java — ليه موجود وبيعمل إيه؟</h2>
+      <ul>
+        <li><b>ليه؟</b> بدل ما ننقل (id, arrival, burst) كـ 3 متغيرات كل مرة، نجمعهم في كائن واحد.</li>
+        <li><b>بيعمل إيه؟</b> يحتفظ بالبيانات ويمكّن المقارنة/الطباعة.</li>
+      </ul>
+      <h2>نقط مهمة في الكلاس</h2>
+      <ul>
+        <li><b>constructor</b>: يتأكد إن processId مش null.</li>
+        <li><b>equals/hashCode</b>: معمولين على الـ ID فقط → لازم IDs تكون Unique (وده validator بيضمنه).</li>
+        <li><b>toString</b>: يساعد في debugging.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>ScheduleResult.java — ليه موجود وبيعمل إيه؟</h2>
+      <p>
+        ده “صندوق النتائج” الموحد. أي Scheduler لازم يرجّع Result تقدر GUI ترسمه وتعرضه.
+      </p>
+      <h2>المكونات الأساسية</h2>
+      <ul>
+        <li><b>algorithmName</b>: اسم الخوارزمية (RR/SJF/SRTF) للعرض.</li>
+        <li><b>ganttBlocks</b>: قائمة GanttBlock (مين اشتغل من وقت لكذا). Idle represented بـ processId = null.</li>
+        <li><b>completionTimes</b>: Map(pid → completion time).</li>
+        <li><b>firstStartTimes</b>: Map(pid → first start time).</li>
+        <li><b>readyQueueSnapshots</b>: RR فقط (عرض الطابور عبر الزمن).</li>
+        <li><b>processMetrics + averages</b>: تمتلئ بعد الحساب.</li>
+      </ul>
+      <div class="note">
+        وجود <b>GanttBlock</b> كـ class داخلي يسهّل الرسم:
+        start/end + label + isIdle.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>MetricsCalculator.java — سطر/فكرة بفكرة</h2>
+      <p>
+        Input: ScheduleResult + List&lt;Process&gt;.
+        شرط مهم: schedulers لازم يكونوا سجّلوا completion و firstStart لكل PID.
+      </p>
+
+      <h2>تعريفات الميتريكس</h2>
+      <pre>TAT = completion - arrival
+WT  = TAT - burst
+RT  = firstStart - arrival</pre>
+
+      <h2>إيه اللي بيحصل جوه populateMetrics؟</h2>
+      <ul>
+        <li>نلف على كل Process.</li>
+        <li>نجيب completion و firstStart من result maps.</li>
+        <li>نحسب TAT/WT/RT.</li>
+        <li>نخزنهم في result.setProcessMetrics(pid, metrics).</li>
+        <li>نجمعهم علشان نطلع المتوسطات.</li>
+      </ul>
+
+      <h2>ليه بنعمل round لـ 2 decimals؟</h2>
+      <p>
+        علشان العرض في GUI والاختبارات يبقى ثابت وواضح، خصوصًا للمتوسطات.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>إزاي باقي المشروع بيستخدم شغلك؟</h2>
+      <ul>
+        <li>الخوارزميات تملأ ScheduleResult ثم تستدعي MetricsCalculator.</li>
+        <li>GUI تستخدم <b>ganttBlocks</b> للرسم في GanttChartPanel.</li>
+        <li>GUI تستخدم <b>processMetrics + averages</b> في ResultsTable وComparison Panel.</li>
+      </ul>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 5.</p>
+  </div>
+</body>
+</html>
+

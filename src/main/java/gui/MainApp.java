@@ -8,13 +8,14 @@ public class MainApp extends Application {
   @Override
   public void start(Stage stage) {
     MainController controller = new MainController();
-    Scene scene = new Scene(controller.getView(), 1200, 800);
-    stage.setTitle("RR vs SJF Scheduling Simulator");
+    Scene scene = new Scene(controller.getView(), 1440, 860);
+    stage.setTitle("CPU Scheduling Comparator — Round Robin / SJF / SRTF");
     stage.setScene(scene);
+    stage.setMinWidth(1180);
+    stage.setMinHeight(720);
 
-    // Full screen + responsive layout
     stage.setMaximized(true);
-    stage.setFullScreen(true);
+    stage.setFullScreen(false);
     stage.show();
   }
 

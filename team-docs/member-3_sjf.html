@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 3 — SJF (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1080px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 3 — SJF (Shortest Job First)</h1>
+    <p class="muted">شرح شغلك في خوارزمية SJF بشكل بسيط جدًا، مع تفسير ليه كل جزء موجود وبيعمل إيه.</p>
+
+    <div class="card">
+      <h2>دورك في المشروع</h2>
+      <ul>
+        <li><b>تنفيذ SJF غير السابق (Non-preemptive)</b> في <span class="file">scheduler/SJFScheduler.java</span>.</li>
+        <li>تطبيق <b>tie-breaking</b>: burst ثم arrival ثم processId.</li>
+        <li>إخراج <span class="file">ScheduleResult</span> (Gantt + firstStart + completion) علشان الميتريكس تتحسب.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/scheduler/SJFScheduler.java</span></li>
+        <li><span class="file">src/test/java/scheduler/SJFSchedulerTest.java</span></li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>SJF يعني إيه؟ (بالبلدي)</h2>
+      <p>
+        المعالج كل ما يفضى يسأل: “مين أقصر شغلانة موجودة دلوقتي؟” ويشغلها.
+        <b>Non-preemptive</b> معناها: لما يبدأ Process، يكملها للنهاية ومحدش يقطعها.
+      </p>
+      <div class="note">
+        مهم: SJF غالبًا يقلّل Average Waiting Time في workloads فيها شغلانات قصيرة كتير،
+        لكن ممكن يظلم الشغلانات الطويلة (تستنى كتير).
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>شرح SJFScheduler.java (فكرة بفكرة)</h2>
+      <h2>1) التحقق من المدخلات</h2>
+      <ul>
+        <li>لو <b>processes = null</b> → غلط.</li>
+        <li>لو <b>فاضية</b> → مفيش حاجة تتجدول.</li>
+      </ul>
+
+      <h2>2) ترتيب حسب Arrival ثم ID (للإضافة الصحيحة للمتاح)</h2>
+      <p>
+        بنرتّب القائمة علشان نعرف “إيه اللي وصل” لحد الوقت الحالي بسهولة.
+      </p>
+
+      <h2>3) PriorityQueue للعمليات المتاحة</h2>
+      <p>
+        <b>available</b> عبارة عن PriorityQueue بتختار الأقصر burst أولًا.
+        ولو اتساووا: الأسبق وصولًا، ولو اتساووا: الـ ID الأصغر.
+      </p>
+      <pre>PriorityQueue compare:
+1) burstTime
+2) arrivalTime
+3) processId</pre>
+
+      <h2>4) started map (أول مرة تشغيل)</h2>
+      <p>
+        Response Time لازم يعرف أول لحظة Process بدأت.
+        لأن SJF non-preemptive ممكن يبدأ كل Process مرة واحدة فقط،
+        بس لسه بنسجل firstStartTime رسميًا.
+      </p>
+
+      <h2>5) SegAppender (تنضيف الـ Gantt)</h2>
+      <p>
+        الهدف: لو في بلوكات متجاورة لنفس PID (أو Idle) ندمجهم علشان الرسم يبقى شكله مرتب.
+      </p>
+
+      <h2>6) الحلقة الأساسية</h2>
+      <pre>while (completed &lt; n) {
+  add processes arrived by currentTime to available
+  if available empty:
+    jump to next arrival + idle block
+  else:
+    running = available.poll()  // أقصر burst
+    start = currentTime
+    completion = start + burst
+    firstStartTime if not started
+    add Gantt block [start, completion)
+    set completionTime
+    currentTime = completion
+    completed++
+}</pre>
+      <p>
+        لاحظ إننا بنشغل العملية “مرة واحدة” للنهاية، مش tick-by-tick.
+        ده هو معنى non-preemptive.
+      </p>
+
+      <h2>7) في الآخر</h2>
+      <ul>
+        <li>نضيف blocks للـ ScheduleResult.</li>
+        <li>نحسب WT/TAT/RT عن طريق <span class="file">MetricsCalculator</span>.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>إزاي تثبت إن SJF صح؟ (Tests)</h2>
+      <p>
+        الاختبارات في <span class="file">src/test/java/scheduler/SJFSchedulerTest.java</span>
+        بتتحقق من المتوسطات ومن WT/TAT/RT لكل Process في سيناريوهات متعددة.
+      </p>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 3.</p>
+  </div>
+</body>
+</html>
+

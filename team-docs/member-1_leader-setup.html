@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 1 — Leader & Setup (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1050px;margin:0 auto;padding:22px 14px}
+    h1,h2{margin:0 0 10px}
+    h1{font-size:26px}
+    h2{font-size:18px;margin-top:22px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 1 — Leader + Setup</h1>
+    <p class="muted">
+      الهدف من هذا الملف: شرح “دور العضو 1” كأنه بيشرح لطالب مبتدئ، مع توضيح الملفات اللي تخصه وليه كل ملف موجود.
+    </p>
+
+    <div class="card">
+      <h2>دورك في المشروع (بالعربي البسيط)</h2>
+      <ul>
+        <li><b>تجهيز المشروع</b>: تخلي المشروع “بيتبني وبيشتغل” بنفس الطريقة على كل أجهزة التيم.</li>
+        <li><b>إدارة الاعتمادات</b>: تضيف مكتبات (JavaFX / JUnit / Apache POI) وتضمن توافق الإصدارات.</li>
+        <li><b>توثيق التشغيل</b>: تكتب README واضح: متطلبات + أوامر build/run + افتراضات وحدود.</li>
+        <li><b>تجميع الشغل</b>: لما كل واحد يخلص جزئيته، أنت تضمن كله مركّب مع بعض بدون كسر.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>فين الكود/الملفات اللي أنت مسؤول عنها؟</h2>
+      <ul>
+        <li><span class="file">pom.xml</span> — إعدادات Maven + الاعتمادات (Dependencies) + Plugins.</li>
+        <li><span class="file">README.md</span> — وصف المشروع وطريقة التشغيل والافتراضات.</li>
+        <li><span class="file">.gitignore</span> — منع رفع ملفات build/IDE إلى Git.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>شرح README.md (ليه موجود وبيعمل إيه؟)</h2>
+      <p>
+        README هو “صفحة التعريف” بالمشروع. أي حد جديد (دكتور/معيد/زميل) يقرأه يعرف:
+        المشروع بيعمل إيه + محتاج إيه + يتشغّل إزاي.
+      </p>
+      <p class="muted">ملحوظة: آخر سطرين في README عندكم ظاهرين بحروف غريبة (# os_project...) — ده غالبًا من Encoding/نسخ سابق.</p>
+      <h2>محتويات README بنظرة مبسّطة</h2>
+      <ul>
+        <li><b>العنوان</b>: RR vs SJF Scheduling Simulator (يعرف إن ده محاكي جدولة CPU).</li>
+        <li><b>Requirements</b>: Java 17 + JavaFX 21.0.4.</li>
+        <li><b>Build & Run</b>: أوامر Maven للتست والتشغيل.</li>
+        <li><b>Assumptions</b>: الزمن integer + quantum للـ RR + tie-breaking.</li>
+        <li><b>Known Limitations</b>: ready queue طويل في workloads الكبيرة.</li>
+        <li><b>Test Scenarios</b>: ملفات test-cases.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>شرح pom.xml “سطر/جزء بجزء” (ببساطة)</h2>
+      <p>
+        <span class="file">pom.xml</span> هو ملف Maven اللي بيقول:
+        “هذا المشروع Java، محتاج مكتبات إيه، ويتبني بإيه، وmain class إيه”.
+      </p>
+
+      <h2>1) Properties (الإصدارات)</h2>
+      <ul>
+        <li><b>maven.compiler.release = 17</b>: يعني المشروع يتبني على Java 17.</li>
+        <li><b>javafx.version = 21.0.4</b>: إصدار JavaFX.</li>
+        <li><b>junit.jupiter.version</b>: إصدار JUnit للاختبارات.</li>
+      </ul>
+
+      <h2>2) Dependencies (المكتبات)</h2>
+      <ul>
+        <li><b>JavaFX</b>: (controls/graphics/base) علشان الـ GUI.</li>
+        <li><b>Apache POI (poi-ooxml)</b>: علشان تصدير تقرير Word (DOCX) من داخل الـ GUI.</li>
+        <li><b>JUnit Jupiter</b>: لاختبارات correctness.</li>
+      </ul>
+
+      <h2>3) Plugins (أدوات البناء)</h2>
+      <ul>
+        <li><b>maven-compiler-plugin</b>: يكمبايل على Java 17.</li>
+        <li><b>maven-surefire-plugin</b>: يشغل tests.</li>
+        <li><b>javafx-maven-plugin</b>: يخلي أمر <code>mvn javafx:run</code> يشغل الـ GUI.</li>
+      </ul>
+
+      <h2>أوامر التشغيل اللي لازم تكون في بالك</h2>
+      <pre>mvn clean test
+mvn clean javafx:run</pre>
+    </div>
+
+    <div class="card">
+      <h2>شرح .gitignore (ليه؟)</h2>
+      <p>
+        الهدف: لما تستخدم Git، متطلعش معاك حاجات “ملهاش علاقة بالكود” زي:
+        ملفات IDE (IntelliJ/VSCode) وملفات build (target) وملفات temp.
+      </p>
+      <ul>
+        <li><b>target/</b>: Maven output — بيتولد تلقائيًا.</li>
+        <li><b>.idea/ .vscode/</b>: إعدادات IDE.</li>
+        <li><b>*.log *.tmp</b>: ملفات تشغيل مؤقتة.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>الخلاصة: أنت “ضامن إن المشروع قابل للتسليم”</h2>
+      <ul>
+        <li>لو المشروع مش بيشتغل على جهاز الدكتور: غالبًا مشكلة setup/deps/run → ده دورك.</li>
+        <li>لو في مكتبة ناقصة أو إصدار غلط: دورك إصلاح pom.</li>
+        <li>لو حد جديد عايز يعرف يشغل المشروع: README لازم يرد عليه من غير ما يسأل.</li>
+      </ul>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 1.</p>
+  </div>
+</body>
+</html>
+

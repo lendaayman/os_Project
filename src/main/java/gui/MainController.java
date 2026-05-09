@@ -1,7 +1,10 @@
 package gui;
 
+import javafx.beans.InvalidationListener;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
@@ -14,6 +17,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -25,6 +31,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
@@ -56,6 +63,12 @@ import static util.InputValidator.ProcessDraft;
 
 public final class MainController {
 
+  /** Table body grows with row count; cap height so many processes still scroll inside the table. */
+  private static final double PROCESS_TABLE_ROW_HEIGHT = 27.0;
+  private static final double PROCESS_TABLE_HEADER_HEIGHT = 32.0;
+  private static final int PROCESS_TABLE_MIN_VISIBLE_ROWS = 4;
+  private static final double PROCESS_TABLE_MAX_VIEW_HEIGHT = 720.0;
+
   private final TextField processIdField = new TextField();
   private final TextField arrivalTimeField = new TextField();
   private final TextField burstTimeField = new TextField();
@@ -81,6 +94,7 @@ public final class MainController {
   private final Button generateAnalysisBtn = new Button("Generate Required Analysis");
   private final Button addToWordBtn = new Button("Add to Word");
   private final GridPane comparisonGrid = new GridPane();
+  private final AveragesComparisonChart averagesComparisonChart = new AveragesComparisonChart();
   private final Map<String, ScheduleResult> lastResultsByAlgorithm = new HashMap<>();
 
   private final RoundRobinScheduler rrScheduler = new RoundRobinScheduler();
@@ -99,10 +113,24 @@ public final class MainController {
 
   public Parent buildView() {
     BorderPane rootPane = new BorderPane();
-    rootPane.setPadding(new Insets(12));
+    rootPane.setStyle("-fx-background-color: #f0f0f0;");
+
+    Label appTitle = new Label("CPU Scheduling Comparator — Round Robin / SJF / SRTF");
+    appTitle.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+    HBox titleBar = new HBox(appTitle);
+    titleBar.setAlignment(Pos.CENTER_LEFT);
+    titleBar.setPadding(new Insets(10, 14, 10, 14));
+    titleBar.setStyle(
+        "-fx-background-color: #e6e6e6; -fx-border-color: #cccccc; -fx-border-width: 0 0 1 0;");
+    rootPane.setTop(titleBar);
 
     VBox left = new VBox(12);
-    left.setPadding(new Insets(6));
+    left.setPadding(new Insets(14));
+    left.setFillWidth(true);
+    left.setMaxWidth(Double.MAX_VALUE);
+    left.setStyle(
+        "-fx-background-color: #ffffff; -fx-background-radius: 10; -fx-border-color: #d0d0d0; "
+            + "-fx-border-radius: 10; -fx-border-width: 1;");
 
     left.getChildren().add(buildInputPanel());
     left.getChildren().add(buildProcessTablePanel());
@@ -113,13 +141,18 @@ public final class MainController {
     ganttSplit.setOrientation(Orientation.HORIZONTAL);
     ganttSplit.setDividerPositions(0.33, 0.66);
     ganttSplit.getItems().addAll(ganttPanelRR, ganttPanelSJF, ganttPanelSRTF);
-    ganttSplit.setPrefHeight(290);
+    ganttSplit.setPrefHeight(320);
+    for (GanttChartPanel p : List.of(ganttPanelRR, ganttPanelSJF, ganttPanelSRTF)) {
+      p.setMinWidth(300);
+    }
 
     VBox rrQueueBox = new VBox(8);
     configureReadyQueueTable();
-    readyQueueTable.setMinHeight(360);
-    readyQueueTable.setPrefHeight(360);
-    rrQueueBox.getChildren().add(readyQueueTable);
+    readyQueueTable.setMinHeight(320);
+    readyQueueTable.setPrefHeight(320);
+    rrQueueBox
+        .getChildren()
+        .addAll(wrapSectionTitle("RR ready queue (tick timeline)"), readyQueueTable);
 
     SplitPane resultsSplit = new SplitPane();
     resultsSplit.setOrientation(Orientation.HORIZONTAL);
@@ -127,32 +160,72 @@ public final class MainController {
     resultsSplit.getItems().addAll(resultsTableRR, resultsTableSJF, resultsTableSRTF);
     resultsSplit.setPrefHeight(260);
 
-    // Layout: left for inputs, right for outputs
-    SplitPane mainSplit = new SplitPane();
-    mainSplit.setOrientation(Orientation.HORIZONTAL);
-    mainSplit.setDividerPositions(0.33);
-    VBox rightContent = new VBox(
-        14,
-        rrQueueBox,
-        ganttSplit,
-        resultsSplit,
-        buildComparisonSummaryPanel(),
-        buildConclusionAndAnalysisPanel()
-    );
-    rightContent.setPadding(new Insets(6));
+    VBox comparisonCard = new VBox(8);
+    comparisonCard
+        .getChildren()
+        .addAll(wrapSectionTitle("Comparison summary"), buildComparisonSummaryPanel());
+    comparisonCard.setStyle(
+        "-fx-background-color: #ffffff; -fx-background-radius: 10; -fx-border-color: #d0d0d0; "
+            + "-fx-border-radius: 10; -fx-border-width: 1; -fx-padding: 12;");
+
+    VBox rightContent =
+        new VBox(
+            14,
+            rrQueueBox,
+            ganttSplit,
+            resultsSplit,
+            comparisonCard,
+            buildConclusionAndAnalysisPanel());
+    rightContent.setPadding(new Insets(8));
     rightContent.setFillWidth(true);
 
-    ScrollPane rightScroll = new ScrollPane(rightContent);
-    rightScroll.setFitToWidth(true);
-    rightScroll.setFitToHeight(false);
-    rightScroll.setPannable(true);
-    rightScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-    rightScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+    // Full-width column: inputs on top, then all visualizations below (scroll top → bottom).
+    VBox simulationColumn = new VBox(16, left, rightContent);
+    simulationColumn.setPadding(new Insets(8, 12, 12, 12));
+    simulationColumn.setFillWidth(true);
 
-    mainSplit.getItems().addAll(left, rightScroll);
+    ScrollPane simulationScroll = new ScrollPane(simulationColumn);
+    simulationScroll.setFitToWidth(true);
+    simulationScroll.setFitToHeight(false);
+    simulationScroll.setPannable(true);
+    simulationScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+    simulationScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+    simulationScroll.setStyle("-fx-background: #f0f0f0; -fx-background-color: #f0f0f0;");
 
-    BorderPane.setMargin(mainSplit, Insets.EMPTY);
-    rootPane.setCenter(mainSplit);
+    TabPane tabPane = new TabPane();
+    tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+    tabPane.setStyle("-fx-background-color: #f0f0f0;");
+
+    Tab simulationTab = new Tab("Simulation", simulationScroll);
+    simulationTab.setStyle("-fx-font-weight: bold;");
+
+    Label compHint =
+        new Label(
+            "Visual comparison of average WT, TAT, and RT across algorithms (same workload).");
+    compHint.setWrapText(true);
+    compHint.setStyle("-fx-text-fill: #555555; -fx-font-size: 12px;");
+    VBox comparisonTabRoot = new VBox(12, averagesComparisonChart, compHint);
+    comparisonTabRoot.setPadding(new Insets(8));
+    ScrollPane comparisonScroll = new ScrollPane(comparisonTabRoot);
+    comparisonScroll.setFitToWidth(true);
+    comparisonScroll.setStyle("-fx-background: #f0f0f0; -fx-background-color: #f0f0f0;");
+    Tab comparisonTab = new Tab("Comparison chart", comparisonScroll);
+
+    tabPane.getTabs().addAll(simulationTab, comparisonTab);
+    tabPane
+        .getSelectionModel()
+        .selectedItemProperty()
+        .addListener(
+            (obs, prev, sel) -> {
+              if (sel == comparisonTab && lastResultsByAlgorithm.containsKey("Round Robin")) {
+                averagesComparisonChart.update(
+                    lastResultsByAlgorithm.get("Round Robin"),
+                    lastResultsByAlgorithm.get("SJF"),
+                    lastResultsByAlgorithm.get("SRTF"));
+              }
+            });
+    BorderPane.setMargin(tabPane, Insets.EMPTY);
+    rootPane.setCenter(tabPane);
 
     finalConclusionArea.setEditable(false);
     finalConclusionArea.setWrapText(true);
@@ -162,38 +235,38 @@ public final class MainController {
     return rootPane;
   }
 
+  private static Label wrapSectionTitle(String text) {
+    Label l = new Label(text);
+    l.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #333333;");
+    return l;
+  }
+
   private GridPane buildComparisonSummaryPanel() {
     comparisonGrid.getChildren().clear();
     comparisonGrid.getColumnConstraints().clear();
     comparisonGrid.setHgap(12);
     comparisonGrid.setVgap(8);
-    comparisonGrid.setPadding(new Insets(8));
+    comparisonGrid.setPadding(new Insets(4, 0, 0, 0));
 
-    Label title = new Label("Comparison Summary Panel");
-    title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
+    comparisonGrid.add(new Label("Metric"), 0, 0);
+    comparisonGrid.add(new Label("Round Robin"), 1, 0);
+    comparisonGrid.add(new Label("SJF"), 2, 0);
+    comparisonGrid.add(new Label("SRTF"), 3, 0);
 
-    comparisonGrid.add(title, 0, 0, 4, 1);
+    comparisonGrid.add(new Label("Average WT"), 0, 1);
+    comparisonGrid.add(new Label("-"), 1, 1);
+    comparisonGrid.add(new Label("-"), 2, 1);
+    comparisonGrid.add(new Label("-"), 3, 1);
 
-    comparisonGrid.add(new Label("Metric"), 0, 1);
-    comparisonGrid.add(new Label("Round Robin"), 1, 1);
-    comparisonGrid.add(new Label("SJF"), 2, 1);
-    comparisonGrid.add(new Label("SRTF"), 3, 1);
-
-    // Values placeholders
-    comparisonGrid.add(new Label("Average WT"), 0, 2);
+    comparisonGrid.add(new Label("Average TAT"), 0, 2);
     comparisonGrid.add(new Label("-"), 1, 2);
     comparisonGrid.add(new Label("-"), 2, 2);
     comparisonGrid.add(new Label("-"), 3, 2);
 
-    comparisonGrid.add(new Label("Average TAT"), 0, 3);
+    comparisonGrid.add(new Label("Average RT"), 0, 3);
     comparisonGrid.add(new Label("-"), 1, 3);
     comparisonGrid.add(new Label("-"), 2, 3);
     comparisonGrid.add(new Label("-"), 3, 3);
-
-    comparisonGrid.add(new Label("Average RT"), 0, 4);
-    comparisonGrid.add(new Label("-"), 1, 4);
-    comparisonGrid.add(new Label("-"), 2, 4);
-    comparisonGrid.add(new Label("-"), 3, 4);
 
     for (int i = 0; i < 4; i++) {
       comparisonGrid.getColumnConstraints().add(new ColumnConstraints());
@@ -213,7 +286,10 @@ public final class MainController {
     generateConclusionBtn.setDisable(true);
     VBox.setVgrow(finalConclusionArea, Priority.ALWAYS);
     VBox conclusionBox = new VBox(8, conclusionTitle, finalConclusionArea, generateConclusionBtn);
-    conclusionBox.setPadding(new Insets(8));
+    conclusionBox.setPadding(new Insets(12));
+    conclusionBox.setStyle(
+        "-fx-background-color: #ffffff; -fx-background-radius: 10; -fx-border-color: #d0d0d0; "
+            + "-fx-border-radius: 10; -fx-border-width: 1;");
 
     Label analysisTitle = new Label("Final Analysis");
     analysisTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
@@ -227,9 +303,12 @@ public final class MainController {
     VBox.setVgrow(finalAnalysisArea, Priority.ALWAYS);
     HBox analysisButtons = new HBox(10, generateAnalysisBtn, addToWordBtn);
     VBox analysisBox = new VBox(8, analysisTitle, finalAnalysisArea, analysisButtons);
-    analysisBox.setPadding(new Insets(8));
+    analysisBox.setPadding(new Insets(12));
+    analysisBox.setStyle(
+        "-fx-background-color: #ffffff; -fx-background-radius: 10; -fx-border-color: #d0d0d0; "
+            + "-fx-border-radius: 10; -fx-border-width: 1;");
 
-    return new VBox(10, conclusionBox, analysisBox);
+    return new VBox(12, conclusionBox, analysisBox);
   }
 
   private VBox buildInputPanel() {
@@ -348,10 +427,11 @@ public final class MainController {
   }
 
   private VBox buildProcessTablePanel() {
-    Label title = new Label("Process Table");
+    Label title = new Label("Process input table");
     title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
 
     processTable.setEditable(true);
+    processTable.setStyle("-fx-border-color: #d0d0d0; -fx-background-radius: 6;");
 
     TableColumn<ProcessRow, String> idCol = new TableColumn<>("Process ID");
     idCol.setCellValueFactory(cell -> cell.getValue().processIdProperty());
@@ -371,25 +451,118 @@ public final class MainController {
     processTable.getColumns().addAll(idCol, arrivalCol, burstCol);
     processTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
 
+    attachProcessTableDynamicHeight();
+
     VBox box = new VBox(8, title, processTable);
     box.setPadding(new Insets(8));
-    box.setMaxWidth(350);
+    box.setMaxWidth(Double.MAX_VALUE);
     return box;
+  }
+
+  /**
+   * Keeps the process input table height in sync with {@link #processRows}: more rows ⇒ taller
+   * table (like a spreadsheet), up to {@link #PROCESS_TABLE_MAX_VIEW_HEIGHT} then internal scroll.
+   */
+  private void attachProcessTableDynamicHeight() {
+    processTable.setFixedCellSize(PROCESS_TABLE_ROW_HEIGHT);
+    InvalidationListener syncHeight =
+        o -> {
+          int n = processRows.size();
+          int bodyRows = Math.max(PROCESS_TABLE_MIN_VISIBLE_ROWS, n);
+          double h =
+              PROCESS_TABLE_HEADER_HEIGHT + bodyRows * PROCESS_TABLE_ROW_HEIGHT + 10;
+          h = Math.min(h, PROCESS_TABLE_MAX_VIEW_HEIGHT);
+          processTable.setMinHeight(h);
+          processTable.setPrefHeight(h);
+          processTable.setMaxHeight(h);
+        };
+    processRows.addListener((ListChangeListener<? super ProcessRow>) c -> syncHeight.invalidated(null));
+    syncHeight.invalidated(null);
   }
 
   private void configureReadyQueueTable() {
     readyQueueTable.setEditable(false);
-    readyQueueTable.setPlaceholder(new Label("Run simulation to show Round Robin ready queue timeline."));
-    TableColumn<ReadyQueueRow, String> tickCol = new TableColumn<>("Time Tick");
+    readyQueueTable.setStyle("-fx-border-color: #d0d0d0; -fx-background-radius: 6;");
+    Label ph = new Label("Run simulation to show Round Robin queue state (CPU + waiting line).");
+    ph.setStyle("-fx-text-fill: #607d8b;");
+    readyQueueTable.setPlaceholder(ph);
+    TableColumn<ReadyQueueRow, String> tickCol = new TableColumn<>("Time");
     tickCol.setCellValueFactory(cell -> cell.getValue().timeTickProperty());
-    tickCol.setPrefWidth(160);
+    tickCol.setPrefWidth(72);
 
-    TableColumn<ReadyQueueRow, String> queueCol = new TableColumn<>("Queue Snapshot");
-    queueCol.setCellValueFactory(cell -> cell.getValue().queueSnapshotProperty());
-    queueCol.setPrefWidth(700);
+    TableColumn<ReadyQueueRow, String> queueCol = new TableColumn<>("CPU → Ready queue (in order)");
+    queueCol.setCellValueFactory(
+        cell -> {
+          ReadyQueueRow r = cell.getValue();
+          return new ReadOnlyStringWrapper(r == null ? "" : r.getQueueSummaryText());
+        });
+    queueCol.setPrefWidth(720);
+    queueCol.setCellFactory(
+        col ->
+            new TableCell<ReadyQueueRow, String>() {
+              @Override
+              protected void updateItem(String text, boolean empty) {
+                super.updateItem(text, empty);
+                if (empty || getTableRow() == null) {
+                  setGraphic(null);
+                  setText(null);
+                  return;
+                }
+                ReadyQueueRow row = getTableRow().getItem();
+                if (row == null) {
+                  setGraphic(null);
+                  return;
+                }
+                setText(null);
+                setGraphic(buildQueueStateGraphic(row.getQueueOrder()));
+              }
+            });
 
     readyQueueTable.getColumns().setAll(tickCol, queueCol);
     readyQueueTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+  }
+
+  /** Visual row: left = process on CPU, then arrows to waiting processes (same colors as Gantt). */
+  private static HBox buildQueueStateGraphic(List<String> order) {
+    HBox box = new HBox(6);
+    box.setAlignment(Pos.CENTER_LEFT);
+
+    if (order.isEmpty()) {
+      Label idle = new Label("CPU idle · ready queue empty");
+      idle.setStyle("-fx-text-fill: #78909c; -fx-font-style: italic;");
+      box.getChildren().add(idle);
+      return box;
+    }
+
+    for (int i = 0; i < order.size(); i++) {
+      if (i > 0) {
+        Label arrow = new Label("→");
+        arrow.setStyle("-fx-text-fill: #90a4ae; -fx-font-weight: bold;");
+        box.getChildren().add(arrow);
+      }
+      String pid = order.get(i);
+      Color fill = ProcessColorPalette.fillForBlock(pid);
+      Color fg = ProcessColorPalette.textColorForGanttFill(fill);
+      Label chip = new Label(pid);
+      String border =
+          i == 0
+              ? "-fx-border-width: 2; -fx-border-color: #37474f;"
+              : "-fx-border-width: 1; -fx-border-color: #546e7a;";
+      chip.setStyle(
+          "-fx-background-color: "
+              + ProcessColorPalette.cssRgb(fill)
+              + "; -fx-text-fill: "
+              + ProcessColorPalette.cssRgb(fg)
+              + "; -fx-padding: 4 10; -fx-background-radius: 6; -fx-font-weight: bold; "
+              + border);
+      box.getChildren().add(chip);
+      if (i == 0) {
+        Label tag = new Label("on CPU");
+        tag.setStyle("-fx-font-size: 10px; -fx-text-fill: #455a64;");
+        box.getChildren().add(tag);
+      }
+    }
+    return box;
   }
 
   private HBox buildActionButtonsPanel() {
@@ -403,11 +576,14 @@ public final class MainController {
     clearBtn.setOnAction(e -> clearAll());
     runBtn.setOnAction(e -> runSimulation());
 
-    String base = "-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 10 16; -fx-background-radius: 8;";
-    addBtn.setStyle(base + "-fx-background-color: #2e7dff; -fx-text-fill: white;");
-    removeBtn.setStyle(base + "-fx-background-color: #455a64; -fx-text-fill: white;");
-    runBtn.setStyle(base + "-fx-background-color: #2e7dff; -fx-text-fill: white;");
-    clearBtn.setStyle(base + "-fx-background-color: #d32f2f; -fx-text-fill: white;");
+    String base = "-fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 9 14; -fx-background-radius: 6;";
+    String secondary = base + "-fx-background-color: #eceff1; -fx-text-fill: #37474f; -fx-border-color: #b0bec5; -fx-border-radius: 6;";
+    addBtn.setStyle(secondary);
+    removeBtn.setStyle(secondary);
+    runBtn.setStyle(
+        base
+            + "-fx-background-color: #1976d2; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 4, 0, 0, 1);");
+    clearBtn.setStyle(base + "-fx-background-color: #c62828; -fx-text-fill: white;");
 
     addBtn.setMinWidth(150);
     removeBtn.setMinWidth(170);
@@ -449,6 +625,7 @@ public final class MainController {
     generateAnalysisBtn.setDisable(true);
     addToWordBtn.setDisable(true);
     buildComparisonSummaryPanel();
+    averagesComparisonChart.update(null, null, null);
     finalConclusionArea.setText("Run simulation, then press the button to generate required conclusion.");
     finalAnalysisArea.setText("Run simulation, then press the button to generate required analysis.");
   }
@@ -495,10 +672,8 @@ public final class MainController {
       // RR ready queue view
       readyQueueRows.clear();
       for (ScheduleResult.ReadyQueueSnapshot snap : rr.getReadyQueueSnapshots()) {
-        readyQueueRows.add(new ReadyQueueRow(
-            "t=" + snap.getTimeTick(),
-            snap.getQueueProcessIds().toString()
-        ));
+        readyQueueRows.add(
+            new ReadyQueueRow("t = " + snap.getTimeTick(), snap.getQueueProcessIds()));
       }
 
       resultsTableRR.setScheduleResult(rr);
@@ -530,16 +705,18 @@ public final class MainController {
       }
     }
 
-    // Find and update by (column,row) positions for RR, SJF and SRTF values.
-    setGridValue(1, 2, format2(rr.getAverageWaitingTime()));
-    setGridValue(2, 2, format2(sjf.getAverageWaitingTime()));
-    setGridValue(3, 2, format2(srtf.getAverageWaitingTime()));
-    setGridValue(1, 3, format2(rr.getAverageTurnaroundTime()));
-    setGridValue(2, 3, format2(sjf.getAverageTurnaroundTime()));
-    setGridValue(3, 3, format2(srtf.getAverageTurnaroundTime()));
-    setGridValue(1, 4, format2(rr.getAverageResponseTime()));
-    setGridValue(2, 4, format2(sjf.getAverageResponseTime()));
-    setGridValue(3, 4, format2(srtf.getAverageResponseTime()));
+    // Grid rows: 1=WT, 2=TAT, 3=RT (after header row 0)
+    setGridValue(1, 1, format2(rr.getAverageWaitingTime()));
+    setGridValue(2, 1, format2(sjf.getAverageWaitingTime()));
+    setGridValue(3, 1, format2(srtf.getAverageWaitingTime()));
+    setGridValue(1, 2, format2(rr.getAverageTurnaroundTime()));
+    setGridValue(2, 2, format2(sjf.getAverageTurnaroundTime()));
+    setGridValue(3, 2, format2(srtf.getAverageTurnaroundTime()));
+    setGridValue(1, 3, format2(rr.getAverageResponseTime()));
+    setGridValue(2, 3, format2(sjf.getAverageResponseTime()));
+    setGridValue(3, 3, format2(srtf.getAverageResponseTime()));
+
+    averagesComparisonChart.update(rr, sjf, srtf);
   }
 
   private void setGridValue(int col, int row, String value) {
@@ -976,19 +1153,24 @@ public final class MainController {
 
   public static final class ReadyQueueRow {
     private final SimpleStringProperty timeTick = new SimpleStringProperty();
-    private final SimpleStringProperty queueSnapshot = new SimpleStringProperty();
+    private final List<String> queueOrder;
 
-    public ReadyQueueRow(String timeTick, String queueSnapshot) {
+    public ReadyQueueRow(String timeTick, List<String> queueOrder) {
       this.timeTick.set(timeTick);
-      this.queueSnapshot.set(queueSnapshot);
+      this.queueOrder = List.copyOf(queueOrder);
+    }
+
+    public List<String> getQueueOrder() {
+      return queueOrder;
+    }
+
+    /** Plain text for sorting / accessibility. */
+    public String getQueueSummaryText() {
+      return queueOrder.isEmpty() ? "(idle)" : String.join(" → ", queueOrder);
     }
 
     public SimpleStringProperty timeTickProperty() {
       return timeTick;
-    }
-
-    public SimpleStringProperty queueSnapshotProperty() {
-      return queueSnapshot;
     }
   }
 }

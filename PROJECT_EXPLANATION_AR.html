@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>شرح المشروع من الألف إلى الياء — RR vs SJF Scheduling Simulator</title>
+  <style>
+    :root{
+      --bg:#0b1020;
+      --card:#121a33;
+      --text:#e9ecf5;
+      --muted:#b9c1de;
+      --accent:#7aa2ff;
+      --accent2:#53d6c7;
+      --code:#0a0f1f;
+      --border:rgba(255,255,255,.12);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background: radial-gradient(1200px 700px at 80% -10%, rgba(122,162,255,.25), transparent 60%),
+                  radial-gradient(900px 600px at 0% 20%, rgba(83,214,199,.18), transparent 55%),
+                  var(--bg);
+      color:var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height:1.8;
+    }
+    header{
+      padding:32px 18px 18px;
+      border-bottom:1px solid var(--border);
+      background: linear-gradient(to bottom, rgba(18,26,51,.95), rgba(18,26,51,.55));
+    }
+    .wrap{max-width:1100px;margin:0 auto;padding:0 12px}
+    h1{margin:0 0 6px;font-size:28px}
+    .sub{color:var(--muted);margin:0}
+    .badge{
+      display:inline-block;
+      padding:4px 10px;
+      border:1px solid var(--border);
+      border-radius:999px;
+      margin:10px 8px 0 0;
+      color:var(--muted);
+      font-size:13px;
+    }
+    main{padding:18px 0 56px}
+    nav{
+      margin:18px 0;
+      padding:12px 14px;
+      border:1px solid var(--border);
+      border-radius:14px;
+      background: rgba(18,26,51,.65);
+    }
+    nav a{color:var(--accent);text-decoration:none}
+    nav a:hover{text-decoration:underline}
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr;
+      gap:14px;
+      margin:14px 0;
+    }
+    @media (min-width: 900px){
+      .grid{grid-template-columns: 1fr 1fr;}
+    }
+    section{
+      border:1px solid var(--border);
+      background: rgba(18,26,51,.65);
+      border-radius:16px;
+      padding:16px 16px 14px;
+    }
+    h2{margin:0 0 6px;font-size:20px}
+    h3{margin:16px 0 6px;font-size:16px;color:var(--accent2)}
+    p{margin:8px 0;color:var(--text)}
+    ul{margin:8px 0 8px 0;padding:0 18px}
+    li{margin:6px 0;color:var(--text)}
+    .muted{color:var(--muted)}
+    code, pre{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    }
+    pre{
+      direction:ltr;
+      text-align:left;
+      background: rgba(10,15,31,.9);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:12px;
+      overflow:auto;
+      margin:10px 0;
+      line-height:1.55;
+    }
+    .callout{
+      border:1px solid rgba(122,162,255,.35);
+      background: rgba(122,162,255,.10);
+      border-radius:14px;
+      padding:12px 14px;
+      margin:10px 0;
+    }
+    .file{
+      direction:ltr;
+      text-align:left;
+      display:inline-block;
+      padding:2px 8px;
+      border:1px solid var(--border);
+      border-radius:10px;
+      background: rgba(10,15,31,.45);
+      color:var(--text);
+    }
+    .k{
+      color:var(--accent2);
+      font-weight:700;
+    }
+    footer{
+      border-top:1px solid var(--border);
+      padding:18px 0;
+      color:var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>شرح المشروع من الألف إلى الياء</h1>
+      <p class="sub">مشروع محاكاة جدولة المعالج (CPU Scheduling) بواجهة JavaFX لمقارنة: Round Robin و SJF و SRTF.</p>
+      <span class="badge">Java 17</span>
+      <span class="badge">JavaFX 21</span>
+      <span class="badge">Maven</span>
+      <span class="badge">JUnit Tests</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav>
+      <div><span class="k">اقفز بسرعة:</span></div>
+      <ul>
+        <li><a href="#idea">1) فكرة المشروع (ببساطة)</a></li>
+        <li><a href="#structure">2) شكل المشروع والمجلدات</a></li>
+        <li><a href="#run">3) إزاي أبني وأشغّل المشروع</a></li>
+        <li><a href="#flow">4) “البرنامج بيبدأ منين؟” وتدفق التشغيل</a></li>
+        <li><a href="#model">5) موديلات البيانات (Process / ScheduleResult)</a></li>
+        <li><a href="#algos">6) خوارزميات السكيجولينج: RR / SJF / SRTF</a></li>
+        <li><a href="#metrics">7) حساب WT/TAT/RT (الميتريكس)</a></li>
+        <li><a href="#gui">8) واجهة المستخدم (GUI) بتشتغل إزاي</a></li>
+        <li><a href="#validation">9) التحقق من الإدخال (Input Validation)</a></li>
+        <li><a href="#tests">10) الاختبارات (Tests) وسيناريوهات جاهزة</a></li>
+        <li><a href="#limitations">11) افتراضات وحدود المشروع</a></li>
+      </ul>
+    </nav>
+
+    <section id="idea">
+      <h2>1) فكرة المشروع (ببساطة جدًا)</h2>
+      <p>
+        تخيّل عندك معالج (CPU) لازم يشغّل كذا <span class="k">عملية</span> (Processes).
+        كل عملية ليها:
+      </p>
+      <ul>
+        <li><span class="k">Process ID</span>: اسم/معرّف مثل P1</li>
+        <li><span class="k">Arrival Time</span>: هي وصلت للنظام إمتى</li>
+        <li><span class="k">Burst Time</span>: محتاجة وقت قد إيه على المعالج</li>
+      </ul>
+      <p>
+        المشروع ده بيعمل <span class="k">محاكاة</span> (Simulation): يعني بنفترض الزمن ماشي بوحدات صحيحة 0,1,2,3...
+        وبنشوف كل خوارزمية جدولة هتختار مين يشتغل في كل لحظة، وبعدها نحسب المقاييس.
+      </p>
+      <div class="callout">
+        <p><b>هدف التطبيق:</b> تقارن النتائج بصريًا (Gantt Chart) ورقميًا (جدول WT/TAT/RT)
+          بين <b>Round Robin</b> و <b>SJF</b> و <b>SRTF</b> لنفس الـ workload.</p>
+      </div>
+    </section>
+
+    <section id="structure">
+      <h2>2) شكل المشروع والمجلدات (Project Structure)</h2>
+      <p>أهم المجلدات/الملفات في الجذر:</p>
+      <ul>
+        <li><span class="file">pom.xml</span> إعدادات Maven والاعتمادات (JavaFX / JUnit / Apache POI).</li>
+        <li><span class="file">src/main/java</span> كود البرنامج الأساسي.</li>
+        <li><span class="file">src/test/java</span> اختبارات JUnit.</li>
+        <li><span class="file">assets</span> صور/لقطات (screenshots placeholders).</li>
+        <li><span class="file">test-cases</span> ملفات سيناريوهات جاهزة (Scenario A..E).</li>
+        <li><span class="file">target</span> ناتج البناء (Maven output) — بيتولّد تلقائيًا.</li>
+      </ul>
+
+      <h3>تقسيمة الباكدجات داخل <span class="file">src/main/java</span></h3>
+      <ul>
+        <li><span class="k">gui</span>: واجهة المستخدم JavaFX (الشاشات/الجداول/الرسومات).</li>
+        <li><span class="k">scheduler</span>: خوارزميات الجدولة.</li>
+        <li><span class="k">model</span>: كائنات البيانات الأساسية اللي بتمرّ بين أجزاء البرنامج.</li>
+        <li><span class="k">metrics</span>: حساب WT/TAT/RT بعد ما الخوارزمية تنتج الجدول الزمني.</li>
+        <li><span class="k">util</span>: أدوات مساعدة مثل التحقق من صحة المدخلات.</li>
+      </ul>
+    </section>
+
+    <section id="run">
+      <h2>3) إزاي أبني وأشغّل المشروع</h2>
+      <p class="muted">حسب README الموجود في المشروع.</p>
+      <h3>تبني وتعمل Tests</h3>
+      <pre>mvn clean test</pre>
+      <h3>تشغّل واجهة البرنامج</h3>
+      <pre>mvn clean javafx:run</pre>
+      <p>
+        سبب إننا بنستخدم الأمر التاني هو وجود إعداد في <span class="file">pom.xml</span>
+        بيحدد الـ main class: <span class="file">gui.MainApp</span>.
+      </p>
+    </section>
+
+    <section id="flow">
+      <h2>4) “البرنامج بيبدأ منين؟” وتدفق التشغيل</h2>
+      <p>
+        في JavaFX أي برنامج بيبدأ من كلاس بيرث <span class="k">Application</span>.
+        هنا البداية هي:
+        <span class="file">src/main/java/gui/MainApp.java</span>.
+      </p>
+
+      <h3>تدفق التشغيل (Big Picture Flow)</h3>
+      <pre>
+MainApp.main()
+  -> launch()  // JavaFX يبدأ
+     -> MainApp.start(stage)
+        -> new MainController()
+           -> buildView()  // يبني الشاشة
+        -> stage.show()
+
+المستخدم يدخل Processes + Time Quantum
+  -> يضغط "Run Simulation"
+     -> MainController.runSimulation()
+        -> InputValidator.validateForSimulation()
+        -> rrScheduler.schedule(...)
+        -> sjfScheduler.schedule(...)
+        -> srtfScheduler.schedule(...)
+        -> تحديث Gantt + الجداول + المقارنة + تمكين أزرار التحليل/التقرير
+      </pre>
+
+      <div class="callout">
+        <p><b>حاجة مهمة:</b> نفس “العمليات” (Processes) بتتبعَت للـ 3 خوارزميات علشان المقارنة تكون عادلة.</p>
+      </div>
+    </section>
+
+    <section id="model">
+      <h2>5) موديلات البيانات (Model)</h2>
+      <div class="grid">
+        <section>
+          <h3>الكلاس <span class="file">model/Process.java</span></h3>
+          <p>ده أبسط تعريف لعملية داخل المحاكاة:</p>
+          <ul>
+            <li><span class="k">processId</span>: اسم العملية (زي P1)</li>
+            <li><span class="k">arrivalTime</span>: وقت الوصول</li>
+            <li><span class="k">burstTime</span>: وقت التنفيذ المطلوب</li>
+          </ul>
+          <p class="muted">
+            ملاحظة: <code>equals/hashCode</code> معمولين على أساس الـ ID فقط، فالمفروض IDs تكون Unique.
+          </p>
+        </section>
+
+        <section>
+          <h3>الكلاس <span class="file">model/ScheduleResult.java</span></h3>
+          <p>ده “كرتونة” النتائج اللي أي خوارزمية لازم تملأها:</p>
+          <ul>
+            <li><span class="k">Gantt Blocks</span>: قائمة مقاطع زمنية من نوع <code>GanttBlock</code> (مين اشتغل من وقت لكذا).</li>
+            <li><span class="k">firstStartTimes</span>: أول مرة كل Process اشتغلت (لاحتساب Response Time).</li>
+            <li><span class="k">completionTimes</span>: وقت انتهاء كل Process (لاحتساب Turnaround/Waiting).</li>
+            <li><span class="k">readyQueueSnapshots</span>: خاص بـ RR (لقطات للـ Ready Queue كل tick).</li>
+            <li><span class="k">processMetrics + averages</span>: الميتريكس النهائية لكل Process والمتوسطات.</li>
+          </ul>
+        </section>
+      </div>
+    </section>
+
+    <section id="algos">
+      <h2>6) خوارزميات السكيجولينج: RR / SJF / SRTF</h2>
+
+      <h3>A) Round Robin (RR) — <span class="file">scheduler/RoundRobinScheduler.java</span></h3>
+      <p>
+        الفكرة: كل عملية تاخد <span class="k">time slice</span> اسمه Time Quantum.
+        لو مخلّصتش، نرجّعها آخر الطابور. ده بيزود <span class="k">fairness</span> (العدالة) ويقلل “احتكار” المعالج.
+      </p>
+      <p>المشروع هنا بيحاكي RR بـ:</p>
+      <ul>
+        <li>ترتيب العمليات حسب وقت الوصول ثم الـ ID (عشان كسر التعادل).</li>
+        <li>استخدام <code>Deque</code> كـ Ready Queue.</li>
+        <li>التنفيذ “tick by tick” كل وحدة زمن = 1.</li>
+        <li>تسجيل <span class="k">ReadyQueueSnapshot</span> في كل tick (علشان جدول الـ Ready Queue في GUI).</li>
+        <li>تجميع مقاطع Gantt متجاورة لنفس العملية (علشان الرسم يبقى نظيف).</li>
+      </ul>
+
+      <h3>B) SJF (Non-preemptive) — <span class="file">scheduler/SJFScheduler.java</span></h3>
+      <p>
+        الفكرة: في كل مرة المعالج يفضى، نختار من اللي وصلوا <span class="k">أقصر Burst Time</span>.
+        Non-preemptive يعني “لو بدأت عملية، تكمل للآخر” ومحدش يقطعها.
+      </p>
+      <ul>
+        <li>استخدام <code>PriorityQueue</code> مرتّبة حسب burst ثم arrival ثم ID.</li>
+        <li>لو مفيش عمليات جاهزة، بنعمل Idle لحد أقرب Arrival.</li>
+      </ul>
+
+      <h3>C) SRTF (Preemptive SJF) — <span class="file">scheduler/SRTFScheduler.java</span></h3>
+      <p>
+        الفكرة: زي SJF بس “preemptive”.
+        في كل tick نختار العملية اللي عندها <span class="k">أقل Remaining Time</span>.
+        لو عملية جديدة وصلت وباقي وقتها أقل من الحالية، تتقدم عليها.
+      </p>
+      <ul>
+        <li>نحتفظ بـ Map للـ remaining time لكل Process.</li>
+        <li><code>PriorityQueue</code> بتقارن بالـ remaining (وبعدها arrival ثم ID).</li>
+        <li>التنفيذ tick by tick (زي RR) لكن بدون time quantum.</li>
+      </ul>
+
+      <div class="callout">
+        <p>
+          <b>ملحوظة جامعية مهمة:</b>
+          غالبًا SRTF بيقلّل Average Waiting/Response على أحمال مختلطة، لكن RR غالبًا أكثر “عدلًا” في التوزيع.
+          علشان كده الـ GUI في المشروع عامل مقارنة بين المتوسطات + “Spread” للانتظار.
+        </p>
+      </div>
+    </section>
+
+    <section id="metrics">
+      <h2>7) حساب WT/TAT/RT (الميتريكس)</h2>
+      <p>
+        بعد ما أي خوارزمية تملأ <span class="k">firstStartTime</span> و <span class="k">completionTime</span> لكل Process،
+        بنحسب القيم في <span class="file">metrics/MetricsCalculator.java</span>.
+      </p>
+      <h3>التعريفات (Definitions)</h3>
+      <ul>
+        <li><span class="k">Turnaround Time (TAT)</span> = Completion - Arrival</li>
+        <li><span class="k">Waiting Time (WT)</span> = TAT - Burst</li>
+        <li><span class="k">Response Time (RT)</span> = FirstStart - Arrival</li>
+      </ul>
+      <pre>
+turnaroundTime = completion - arrival
+waitingTime    = turnaroundTime - burst
+responseTime   = firstStart - arrival
+      </pre>
+      <p class="muted">المتوسطات بتتعمل Round لـ 2 decimal places.</p>
+    </section>
+
+    <section id="gui">
+      <h2>8) واجهة المستخدم (GUI) بتشتغل إزاي</h2>
+      <p>
+        الـ GUI موجودة في باكدج <span class="k">gui</span>.
+        أهم ملفين لفهم الواجهة:
+      </p>
+      <ul>
+        <li><span class="file">gui/MainController.java</span> “المخ” بتاع الواجهة: يبني الشاشة ويستقبل ضغطات الأزرار ويشغّل المحاكاة.</li>
+        <li><span class="file">gui/MainApp.java</span> “البداية” اللي بتفتح نافذة JavaFX وتعرض View الـ Controller.</li>
+      </ul>
+
+      <h3>إيه اللي الـ MainController بيعمله؟</h3>
+      <ul>
+        <li><span class="k">Input Panel</span>: TextFields للـ ID/Arrival/Burst و Time Quantum + اختيار سيناريو جاهز.</li>
+        <li><span class="k">Process Table</span>: جدول editable فيه العمليات.</li>
+        <li><span class="k">Ready Queue Table</span>: يعرض لقطات Ready Queue الخاصة بـ RR tick-by-tick.</li>
+        <li><span class="k">3 Gantt Charts</span>: واحد لكل خوارزمية (RR/SJF/SRTF) باستخدام <span class="file">gui/GanttChartPanel.java</span>.</li>
+        <li><span class="k">3 Results Tables</span>: WT/TAT/RT لكل Process ومتوسطاتهم باستخدام <span class="file">gui/ResultsTable.java</span>.</li>
+        <li><span class="k">Comparison Summary</span>: شبكة مقارنة سريعة للمتوسطات.</li>
+        <li><span class="k">Conclusion/Analysis</span>: يولّد نص “الخلاصة المطلوبة” و “الإجابات التحليلية” + تصدير إلى Word.</li>
+      </ul>
+
+      <h3>GanttChartPanel — الرسم</h3>
+      <p>
+        <span class="file">gui/GanttChartPanel.java</span> يرسم على <code>Canvas</code>.
+        الفكرة: ياخد <code>ScheduleResult</code>، يجيب <code>blocks</code>، ويحوّل الزمن إلى Pixels (\(pxPerTime\)).
+        كل Block بيتلوّن ويتكتب عليه اسم العملية، ووقت Idle بيتكتب كـ Idle.
+      </p>
+
+      <h3>ResultsTable — الجدول</h3>
+      <p>
+        <span class="file">gui/ResultsTable.java</span> يعرض لكل Process صف فيه WT/TAT/RT،
+        وفي الآخر صف “Average”.
+      </p>
+    </section>
+
+    <section id="validation">
+      <h2>9) التحقق من الإدخال (Input Validation)</h2>
+      <p>
+        قبل ما نحاكي، لازم نتأكد إن البيانات صحيحة. ده موجود في:
+        <span class="file">util/InputValidator.java</span>.
+      </p>
+      <h3>إيه اللي بيتحقق منه؟</h3>
+      <ul>
+        <li>لازم يكون فيه Process واحدة على الأقل.</li>
+        <li>Time Quantum لازم يكون رقم صحيح &gt; 0.</li>
+        <li>Process ID لازم يكون موجود (مش فاضي) ومش متكرر.</li>
+        <li>Arrival لازم يكون رقم صحيح &ge; 0.</li>
+        <li>Burst لازم يكون رقم صحيح &gt; 0.</li>
+      </ul>
+      <p class="muted">
+        لو فيه أخطاء، <span class="file">MainController</span> بيعرضها في Alert بدل ما يكمل تشغيل المحاكاة.
+      </p>
+    </section>
+
+    <section id="tests">
+      <h2>10) الاختبارات (Tests) وسيناريوهات جاهزة</h2>
+      <p>
+        الاختبارات موجودة في <span class="file">src/test/java</span> وبتأكد إن الحسابات والنتائج صح.
+        في نفس الوقت، فيه ملفات سيناريوهات نصية في <span class="file">test-cases</span>.
+      </p>
+
+      <h3>أمثلة على Tests</h3>
+      <ul>
+        <li><span class="file">scheduler/RoundRobinSchedulerTest.java</span>: سيناريوهات A/B/C/D بأرقام متوقعة للمتوسطات ولكل Process.</li>
+        <li><span class="file">scheduler/SJFSchedulerTest.java</span>: نفس الفكرة لكن لـ SJF.</li>
+        <li><span class="file">scheduler/SRTFSchedulerTest.java</span>: اختبار preemption والتأكد من المتوسطات.</li>
+        <li><span class="file">util/InputValidatorTest.java</span>: يتأكد إن الأخطاء بتتجمع صح (burst سالب، ID فاضي، duplicate ID...)</li>
+      </ul>
+
+      <h3>سيناريو جاهز (Scenario A) — مثال بسيط</h3>
+      <p class="muted">موجود في <span class="file">test-cases/scenario-A.txt</span>.</p>
+      <pre>
+Processes: P1(0,6), P2(1,4), P3(2,2), P4(3,5)
+Time Quantum (RR): 3
+
+Expected RR Average WT: 7.75
+Expected SJF Average WT: 5.00
+      </pre>
+      <p>
+        الفكرة التعليمية هنا: نفس العمليات ممكن تدي “متوسط انتظار” أقل مع SJF،
+        لكن RR يدي عدالة/استجابة أفضل في بعض الحالات لأن كل Process بتاخد دور.
+      </p>
+    </section>
+
+    <section id="limitations">
+      <h2>11) افتراضات وحدود المشروع (Assumptions &amp; Limitations)</h2>
+      <p>حسب README والكود:</p>
+      <ul>
+        <li><span class="k">الزمن</span> بيتحسب بوحدات صحيحة (integer ticks).</li>
+        <li><span class="k">Time Quantum</span> يستخدمه RR فقط؛ SJF/SRTF بيتجاهلوه.</li>
+        <li><span class="k">Tie-breaking</span>:
+          RR: نفس وقت الوصول → ترتيب بالـ ID (lexicographic).
+          SJF: نفس الـ burst → الأسبق وصولًا ثم ID.
+        </li>
+        <li><span class="k">Ready Queue View</span> بيتسجل tick-by-tick (ممكن يكبر جدًا لو workload كبير).</li>
+        <li><span class="k">Priority Scheduling</span> مش مطبّق (الكود نفسه بيذكر إن الـ priority غير موجود).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>لو عايز أفهمه “كمذاكرة امتحان”</h2>
+      <p>ركّز على 5 نقاط:</p>
+      <ul>
+        <li>الفرق بين <b>preemptive</b> و <b>non-preemptive</b>.</li>
+        <li>RR يعتمد على <b>time quantum</b> و queue rotation.</li>
+        <li>SJF يختار أقل burst لكن قد يسبب تأخير لعمليات طويلة (starvation في بعض الأحمال).</li>
+        <li>SRTF نسخة preemptive من SJF تعتمد على remaining time.</li>
+        <li>تعريفات WT/TAT/RT وكيف نحسبهم من (arrival, firstStart, completion, burst).</li>
+      </ul>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        <div><b>ملف الشرح:</b> PROJECT_EXPLANATION_AR.html</div>
+        <div class="muted">
+          لو تحب، اقدر كمان أعمل لك نسخة “أسئلة وأجوبة” (Viva/Oral) من نفس المشروع، أو شرح بالرسومات خطوة بخطوة على سيناريو واحد.
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
+

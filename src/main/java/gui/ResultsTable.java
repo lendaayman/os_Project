@@ -3,6 +3,7 @@ package gui;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.Priority;
@@ -21,8 +22,12 @@ public final class ResultsTable extends VBox {
 
   public ResultsTable(String title) {
     this.titleLabel = new Label(title);
-    setPadding(new Insets(8));
+    titleLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
+    setPadding(new Insets(10));
     setSpacing(8);
+    setStyle(
+        "-fx-background-color: #ffffff; -fx-background-radius: 10; -fx-border-color: #d5d5d5; "
+            + "-fx-border-radius: 10; -fx-border-width: 1;");
 
     TableColumn<MetricRow, String> idCol = new TableColumn<>("Process ID");
     idCol.setCellValueFactory(new PropertyValueFactory<>("processId"));
@@ -42,6 +47,25 @@ public final class ResultsTable extends VBox {
 
     tableView.getColumns().addAll(idCol, wtCol, tatCol, rtCol);
     tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+    tableView.setRowFactory(
+        tv -> {
+          TableRow<MetricRow> row = new TableRow<>();
+          row.itemProperty()
+              .addListener(
+                  (obs, oldItem, item) -> {
+                    if (item == null) {
+                      row.setStyle("");
+                      return;
+                    }
+                    if (item.isAverageRow()) {
+                      row.setStyle(
+                          "-fx-font-weight: bold; -fx-background-color: #eceff1; -fx-border-color: #cfd8dc;");
+                    } else {
+                      row.setStyle(ProcessColorPalette.tableRowStyle(item.getProcessId()));
+                    }
+                  });
+          return row;
+        });
 
     getChildren().addAll(titleLabel, tableView);
     VBox.setVgrow(tableView, Priority.ALWAYS);

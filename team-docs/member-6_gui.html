@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member 6 — GUI (JavaFX) (شرح مبسّط)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.9;margin:0;background:#0b1020;color:#e9ecf5}
+    .wrap{max-width:1100px;margin:0 auto;padding:22px 14px}
+    h1{margin:0 0 10px;font-size:26px}
+    h2{font-size:18px;margin:22px 0 8px;color:#53d6c7}
+    .card{background:#121a33;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 14px;margin:12px 0}
+    .muted{color:#b9c1de}
+    code,pre{font-family:ui-monospace,Consolas,Menlo,monospace}
+    pre{direction:ltr;text-align:left;background:#0a0f1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;overflow:auto;line-height:1.55}
+    ul{margin:8px 0;padding:0 18px}
+    li{margin:6px 0}
+    .file{direction:ltr;text-align:left;display:inline-block;padding:2px 8px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(10,15,31,.5)}
+    .note{border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.10);border-radius:14px;padding:10px 12px;margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Member 6 — GUI (JavaFX)</h1>
+    <p class="muted">أنت مسؤول عن واجهة المستخدم: إدخال البيانات، عرض الجداول، رسم مخطط جانت، وتحديث النتائج بعد تشغيل الخوارزميات.</p>
+
+    <div class="card">
+      <h2>فين كودك؟</h2>
+      <ul>
+        <li><span class="file">src/main/java/gui/MainApp.java</span> (بداية تطبيق JavaFX)</li>
+        <li><span class="file">src/main/java/gui/MainController.java</span> (يبني الواجهة + منطق الأزرار)</li>
+        <li><span class="file">src/main/java/gui/GanttChartPanel.java</span> (رسم الـ Gantt)</li>
+        <li><span class="file">src/main/java/gui/ResultsTable.java</span> (جداول WT/TAT/RT)</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>GUI بتعمل إيه؟ (بالبلدي)</h2>
+      <ul>
+        <li>تاخد Processes من المستخدم (ID/Arrival/Burst).</li>
+        <li>تاخد Time Quantum للـ RR.</li>
+        <li>تشغّل Simulation (RR + SJF + SRTF) بنفس البيانات.</li>
+        <li>تعرض:
+          <ul>
+            <li>Ready Queue snapshots (RR فقط)</li>
+            <li>3 Gantt Charts</li>
+            <li>3 Results Tables + Comparison Summary</li>
+            <li>Conclusion/Analysis + تصدير Word</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>MainApp.java — شرح سطر بسطر (قصير ومهم)</h2>
+      <pre>public class MainApp extends Application {
+  public void start(Stage stage) {
+    MainController controller = new MainController();
+    Scene scene = new Scene(controller.getView(), 1200, 800);
+    stage.setTitle(...);
+    stage.setScene(scene);
+    stage.setMaximized(true);
+    stage.setFullScreen(true);
+    stage.show();
+  }
+  public static void main(String[] args) { launch(args); }
+}</pre>
+      <ul>
+        <li><b>extends Application</b>: ده شرط JavaFX.</li>
+        <li><b>start()</b>: هنا بنبني النافذة ونحط فيها الـ View.</li>
+        <li><b>MainController</b>: هو اللي بيبني UI ويرجع Parent.</li>
+        <li><b>launch()</b>: يشغل JavaFX runtime.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>MainController.java — “المخ” بتاع الواجهة</h2>
+      <p>
+        الملف كبير لأنه بيبني UI بالكامل بالكود (بدون FXML).
+        فكرته: يجمع عناصر واجهة كتير، ويربطها بـ onClick handlers.
+      </p>
+
+      <h2>1) تعريف عناصر الإدخال (Fields)</h2>
+      <ul>
+        <li>TextFields: processId / arrival / burst / timeQuantum</li>
+        <li>ComboBox: scenarios الجاهزة</li>
+      </ul>
+
+      <h2>2) جداول العرض</h2>
+      <ul>
+        <li>Process Table: يعرض عمليات الإدخال (قابل للتعديل).</li>
+        <li>Ready Queue Table: يعرض snapshots لجدول RR.</li>
+      </ul>
+
+      <h2>3) Panels الجاهزة</h2>
+      <ul>
+        <li>3 GanttChartPanel: لكل خوارزمية.</li>
+        <li>3 ResultsTable: لكل خوارزمية.</li>
+      </ul>
+
+      <h2>4) runSimulation() — أهم وظيفة في الـ GUI</h2>
+      <p>
+        دي اللحظة اللي UI تتحول فيها لـ “تشغيل الخوارزميات وتحديث الشاشة”.
+      </p>
+      <pre>runSimulation():
+  drafts = processes from table
+  validation = InputValidator.validateForSimulation(drafts, quantumText)
+  if invalid: show Alert and stop
+  else:
+    processes = validation.getProcesses()
+    quantum = validation.getTimeQuantum()
+    rr = rrScheduler.schedule(processes, quantum)
+    sjf = sjfScheduler.schedule(processes, quantum)
+    srtf = srtfScheduler.schedule(processes, quantum)
+    update charts + tables + comparison
+    enable conclusion/analysis/export buttons</pre>
+
+      <div class="note">
+        نقطة تعليمية: الـ GUI هنا “ما بتعملش scheduling بنفسها”، هي فقط تستدعي schedulers.
+        ده تصميم نظيف (Separation of concerns).
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>GanttChartPanel.java — الرسم</h2>
+      <ul>
+        <li>Canvas: سطح رسم.</li>
+        <li>pxPerTime: يحول الزمن لبيكسل حسب عرض النافذة.</li>
+        <li>Blocks: يأخذها من ScheduleResult ويعمل مستطيلات (Rectangles) مع Labels.</li>
+        <li>Resize listener: كل ما النافذة تكبر/تصغر يعيد الرسم.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>ResultsTable.java — جدول الميتريكس</h2>
+      <ul>
+        <li>TableView بأعمدة: PID / WT / TAT / RT.</li>
+        <li>يجمع الصفوف من result.getProcessMetrics().</li>
+        <li>يضيف صف Average في النهاية.</li>
+      </ul>
+    </div>
+
+    <p class="muted">انتهى ملف العضو 6.</p>
+  </div>
+</body>
+</html>
+
